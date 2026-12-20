@@ -1,0 +1,9 @@
+# Archivos de compilacion
+build/
+*.o
+
+# Imagenes generadas
+resultados/*
+
+# Configuracion de VS Code
+.vscode/
