@@ -8,6 +8,12 @@
 .extern bmp_validar_campos
 .extern bmp_tamano_real
 .extern bmp_validar_tamano_real
+.extern bmp_cargar_imagen
+.extern bmp_obtener_pixeles
+.extern imprimir_texto
+.extern imprimir_entero
+.extern bmp_obtener_info
+.extern bmp_sumar_pixeles
 
 // Constantes de llamadas al sistema
 // El número 63 identifica la llamada al sistema "read" en Linux
@@ -34,7 +40,7 @@
     mensaje_error: .ascii "Error: debe ingresar una ruta absoluta.\n"
     len_error = . - mensaje_error
 
-    mensaje_abierto: .ascii "Cabecera BMP validada correctamente. Firma BM valida.\n"
+    mensaje_abierto: .ascii "Imagen BMP validada y cargada correctamente.\n"
     len_abierto = . - mensaje_abierto
 
     mensaje_error_archivo: .ascii "Error: no se pudo abrir el archivo.\n"
@@ -54,6 +60,21 @@
 
     mensaje_error_tamano: .ascii "Error: el tamaño real del archivo no coincide con la cabecera.\n"
     len_error_tamano = . - mensaje_error_tamano
+
+    mensaje_error_carga: .ascii "Error: no se pudo cargar la imagen en memoria.\n"
+    len_error_carga = . - mensaje_error_carga
+
+    mensaje_bgr: .ascii "Primer pixel (B G R): "
+    len_bgr = . - mensaje_bgr
+
+    espacio: .ascii " "
+    salto_linea: .ascii "\n"
+
+    mensaje_info: .ascii "Ancho, alto y stride: "
+    len_info = . - mensaje_info
+
+    mensaje_suma: .ascii "Suma total de canales BGR: "
+    len_suma = . - mensaje_suma
 
 .section .bss   // sección de memoria para datos sin inicializar
 
@@ -112,6 +133,7 @@ validar_ruta:
     cmp w3, #47             // cmp Compara dos valores
     b.ne ruta_invalida      // b.ne Salta si son diferentes
 
+    // Abrir archivo
     // Enviar la direccion de la ruta
     ldr x0, =ruta_imagen
 
@@ -125,56 +147,153 @@ validar_ruta:
     // Guardar descriptor del archivo
     mov x19, x0
 
-    // Leer cabecera BMP
+    // Enviar descriptor a la funcion de lectura
+    mov x0, x19
     bl bmp_leer_cabecera
 
-    // Guardar resultado de la lectura
-    mov x20, x0
-
-    // Obtener el tamano real del archivo
-    mov x0, x19
-    bl bmp_tamano_real
-
-    // Guardar el tamano real
-    mov x21, x0
-
-    // Recuperar descriptor y cerrar archivo
-    mov x0, x19
-    bl bmp_cerrar
-
-    // Verificar el cierre
+    // Leer cabecera
     cmp x0, #0
-    b.lt error_cierre
-
-    // Verificar resultado de la lectura
-    cmp x20, #0
     b.lt error_cabecera
 
-    // Validar la firma BMP
+    // Validar firma
     bl bmp_validar_firma
-
     cmp x0, #0
     b.lt error_firma
 
-    // Validar los campos de la cabecera
+    // Validar campos BMP
     bl bmp_validar_campos
-
     cmp x0, #0
     b.lt error_campos
-
-    // Validar el tamano real del archivo
-    mov x0, x21
-    bl bmp_validar_tamano_real
     
+    // Obtener tamano real
+    mov x0, x19
+    bl bmp_tamano_real
+    mov x21, x0
+
+    // Validar tamano real
+    bl bmp_validar_tamano_real
     cmp x0, #0
     b.lt error_tamano
 
-    // Mostrar mensaje de confirmacion
+    // Cargar imagen completa
+    mov x0, x19
+    mov x1, x21
+    bl bmp_cargar_imagen
+    cmp x0, #0
+    b.lt error_carga
+
+    // Cerrar archivo
+    mov x0, x19
+    bl bmp_cerrar
+    cmp x0, #0
+    b.lt error_cierre
+
+    // Mostrar mensaje exitoso
     mov x0, #STDOUT
     ldr x1, =mensaje_abierto
     mov x2, #len_abierto
     mov x8, #SYS_WRITE
     svc #0
+
+    // Obtener direccion del primer pixel
+    bl bmp_obtener_pixeles
+
+    // Guardar direccion del pixel
+    mov x22, x0
+
+    // Mostrar mensaje BGR
+    ldr x0, =mensaje_bgr
+    mov x1, #len_bgr
+    bl imprimir_texto
+
+    // Obtener canal azul
+    ldrb w0, [x22]
+    bl imprimir_entero
+
+    // Imprimir espacio
+    ldr x0, =espacio
+    mov x1, #1
+    bl imprimir_texto
+
+    // Obtener canal verde
+    ldrb w0, [x22, #1]
+    bl imprimir_entero
+
+    // Imprimir espacio
+    ldr x0, =espacio
+    mov x1, #1
+    bl imprimir_texto
+
+    // Obtener canal rojo
+    ldrb w0, [x22, #2]
+    bl imprimir_entero
+
+    // Imprimir salto de linea
+    ldr x0, =salto_linea
+    mov x1, #1
+    bl imprimir_texto
+
+    // Obtener informacion de la imagen
+    bl bmp_obtener_info
+
+    // Guardar ancho, alto y stride
+    ldr x23, [x0]
+    ldr x24, [x0, #8]
+    ldr x25, [x0, #16]
+
+    // Mostrar mensaje
+    ldr x0, =mensaje_info
+    mov x1, #len_info
+    bl imprimir_texto
+
+    // Imprimir ancho
+    mov x0, x23
+    bl imprimir_entero
+
+    ldr x0, =espacio
+    mov x1, #1
+    bl imprimir_texto
+
+    // Imprimir alto
+    mov x0, x24
+    bl imprimir_entero
+
+    ldr x0, =espacio
+    mov x1, #1
+    bl imprimir_texto
+
+    // Imprimir stride
+    mov x0, x25
+    bl imprimir_entero
+
+    ldr x0, =salto_linea
+    mov x1, #1
+    bl imprimir_texto
+
+    // Configurar argumentos para recorrer la imagen
+    mov x0, x22
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+
+    // Recorrer y sumar canales BGR
+    bl bmp_sumar_pixeles
+
+    // Guardar resultado
+    mov x26, x0
+
+    // Mostrar mensaje de suma
+    ldr x0, =mensaje_suma
+    mov x1, #len_suma
+    bl imprimir_texto
+
+    // Imprimir resultado
+    mov x0, x26
+    bl imprimir_entero
+
+    ldr x0, =salto_linea
+    mov x1, #1
+    bl imprimir_texto
 
     // Finalizar correctamente
     mov x0, #0
@@ -221,6 +340,11 @@ error_cierre:
 
 error_cabecera:
 
+    // Como ahora mantenemos abierto el archivo hasta que termina la carga,
+    // debemos cerrarlo también cuando alguna validación falle.
+    mov x0, x19
+    bl bmp_cerrar
+
     mov x0, #STDOUT
     ldr x1, =mensaje_error_cabecera
     mov x2, #len_error_cabecera
@@ -232,6 +356,11 @@ error_cabecera:
     svc #0
 
 error_firma:
+
+    // Como ahora mantenemos abierto el archivo hasta que termina la carga,
+    // debemos cerrarlo también cuando alguna validación falle.
+    mov x0, x19
+    bl bmp_cerrar
 
     mov x0, #STDOUT
     ldr x1, =mensaje_error_firma
@@ -245,6 +374,11 @@ error_firma:
 
 error_campos:
 
+    // Como ahora mantenemos abierto el archivo hasta que termina la carga,
+    // debemos cerrarlo también cuando alguna validación falle.
+    mov x0, x19
+    bl bmp_cerrar
+
     mov x0, #STDOUT
     ldr x1, =mensaje_error_campos
     mov x2, #len_error_campos
@@ -257,6 +391,11 @@ error_campos:
 
 error_tamano:
 
+    // Como ahora mantenemos abierto el archivo hasta que termina la carga,
+    // debemos cerrarlo también cuando alguna validación falle.
+    mov x0, x19
+    bl bmp_cerrar
+
     mov x0, #STDOUT
     ldr x1, =mensaje_error_tamano
     mov x2, #len_error_tamano
@@ -266,4 +405,21 @@ error_tamano:
     mov x0, #1
     mov x8, #SYS_EXIT
     svc #0
-    
+
+error_carga:
+
+    // Cerrar archivo
+    mov x0, x19
+    bl bmp_cerrar
+
+    // Mostrar mensaje de error
+    mov x0, #STDOUT
+    ldr x1, =mensaje_error_carga
+    mov x2, #len_error_carga
+    mov x8, #SYS_WRITE
+    svc #0
+
+    // Finalizar programa
+    mov x0, #1
+    mov x8, #SYS_EXIT
+    svc #0
