@@ -9,6 +9,7 @@
 .global bmp_obtener_pixeles
 .global bmp_obtener_info
 .global bmp_sumar_pixeles
+.global bmp_guardar_imagen
 
 // Constantes de llamadas al sistema
 // Abrir un archivo
@@ -51,6 +52,15 @@
 
 .equ MAX_IMAGEN, 16777216   // Capacidad maxima del bufer de la imagen
 .equ SEEK_SET, 0            // Permite desplazarnos al inicio del archivo
+
+.equ SYS_WRITE, 64          // Escribir datos en el archivo
+.equ SYS_UNLINKAT, 35       // Eliminar un archivo en caso de que falle su escritura
+
+.equ O_WRONLY, 1            // Abrir únicamente para escritura
+.equ O_CREAT, 64            // Crear un archivo nuevo
+.equ O_EXCL, 128            // Evitar sobrescribir archivos existentes cuando se usa con O_CREAT
+
+.equ PERMISOS_ARCHIVO, 420  // Permisos 0644, expresados en decimal
 
 .section .bss   
     .balign 4                           // alinea el inicio del búfer a un múltiplo de cuatro bytes
@@ -450,4 +460,101 @@ recorrer_pixel:
 
     // Retornar suma total
     mov x0, x8
+    ret
+
+// Guardar la imagen completa en un archivo nuevo
+// x0 = direccion de la ruta de Salida
+// x1 = tamano de la imagen
+
+bmp_guardar_imagen:
+
+    // Guardar ruta y tamano
+    mov x13, x0
+    mov x11, x1
+
+    // Verificar tamano
+    cmp x11, #0
+    b.le guardar_error
+
+    ldr x12, =MAX_IMAGEN
+    cmp x11, x12
+    b.hi guardar_error
+
+    // Configurar apertura del archivo
+    mov x1, x13
+    mov x0, #AT_FDCWD
+    mov x2, #(O_WRONLY | O_CREAT | O_EXCL)
+    mov x3, #PERMISOS_ARCHIVO
+
+    mov x8, #SYS_OPENAT
+    svc #0
+
+    // Verificar apertura
+    cmp x0, #0
+    b.lt guardar_error
+
+    // Guardar descriptor del archivo
+    mov x9, x0
+
+    // Obtener direccion de la imagen
+    ldr x10, =buffer_imagen
+
+guardar_imagen_ciclo:
+
+    // Configurar argumentos de write
+    mov x0, x9
+    mov x1, x10
+    mov x2, x11
+
+    mov x8, #SYS_WRITE
+    svc #0
+
+    // Reintentar si fue interrumpida
+    cmn x0, #4
+    b.eq guardar_imagen_ciclo
+
+    // Verificar escritura
+    cmp x0, #0
+    b.le guardar_error_cerrar
+
+    // Avanzar direccion del buffer
+    add x10, x10, x0
+
+    // Restar bytes escritos
+    sub x11, x11, x0
+
+    // Continuar si faltan bytes
+    cbnz x11, guardar_imagen_ciclo
+
+    // Cerrar archivo
+    mov x0, x9
+    mov x8, #SYS_CLOSE
+    svc #0
+
+    cmp x0, #0
+    b.lt guardar_error_eliminar
+
+    // Imagen guardada correctamente
+    mov x0, #0
+    ret
+
+guardar_error_cerrar:
+
+    // Cerrar archivo incompleto
+    mov x0, x9
+    mov x8, #SYS_CLOSE
+    svc #0
+
+guardar_error_eliminar:
+
+    // Eliminar archivo incompleto
+    mov x0, #AT_FDCWD
+    mov x1, x13
+    mov x2, #0
+    mov x8, #SYS_UNLINKAT
+    svc #0
+
+guardar_error:
+
+    mov x0, #-1
     ret

@@ -14,6 +14,8 @@
 .extern imprimir_entero
 .extern bmp_obtener_info
 .extern bmp_sumar_pixeles
+.extern filtro_grises
+.extern bmp_guardar_imagen
 
 // Constantes de llamadas al sistema
 // El número 63 identifica la llamada al sistema "read" en Linux
@@ -75,6 +77,25 @@
 
     mensaje_suma: .ascii "Suma total de canales BGR: "
     len_suma = . - mensaje_suma
+
+    mensaje_grises: .ascii "Aplicando filtro escala de grises...\n"
+    len_grises = . - mensaje_grises
+
+    mensaje_calculos: .ascii "306R, 601G, 117B, S, S+512, Y: "
+    len_calculos = . - mensaje_calculos
+
+    mensaje_resultado_grises: .ascii "Filtro de escala de grises aplicado.\n"
+    len_resultado_grises = . - mensaje_resultado_grises
+
+    // .asciz Almacena una cadena y agrega 0x00 al final
+    // La syscall openat necesita una ruta termina con un byte nulo
+    ruta_grises: .asciz "resultados/grises.bmp"
+
+    mensaje_guardado: .ascii "Imagen guardada en resultado/grises.bmp\n"
+    len_guardado = . - mensaje_guardado
+
+    mensaje_error_guardado: .ascii "Error: no se pudo guardar la imagen.\n"
+    len_error_guardado = . - mensaje_error_guardado
 
 .section .bss   // sección de memoria para datos sin inicializar
 
@@ -295,6 +316,76 @@ validar_ruta:
     mov x1, #1
     bl imprimir_texto
 
+    // Mostrar mensaje del filtro
+    ldr x0, =mensaje_grises
+    mov x1, #len_grises
+    bl imprimir_texto
+
+    // Enviar argumentos
+    mov x0, x22
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+
+    // Aplicar filtro
+    bl filtro_grises
+
+    // Guardar direccion de los calculos
+    mov x27, x0
+
+    // Mostrar encabezado de calculos
+    ldr x0, =mensaje_calculos
+    mov x1, #len_calculos
+    bl imprimir_texto
+
+    // Cantidad de valores a mostrar
+    mov x28, #6
+
+    mostrar_calculos_grises:
+
+        // Leer valor
+        ldr w0, [x27]
+        bl imprimir_entero
+
+        // Mostrar espacio
+        ldr x0, =espacio
+        mov x1, #1
+        bl imprimir_texto
+
+        // Avanzar al siguiente valor
+        add x27, x27, #4
+
+        subs x28, x28, #1
+        b.ne mostrar_calculos_grises
+    
+    // Salto de linea
+    ldr x0, =salto_linea
+    mov x1, #1
+    bl imprimir_texto
+    
+    // Mostrar mensaje final
+    ldr x0, =mensaje_resultado_grises
+    mov x1, #len_resultado_grises
+    bl imprimir_texto
+
+    // Obtener ruta de salida
+    ldr x0, =ruta_grises
+
+    // Enviar tamano real de la imagen
+    mov x1, x21
+
+    // Guardar imagen modificada
+    bl bmp_guardar_imagen
+
+    // Verificar resultado
+    cmp x0, #0
+    b.lt error_guardado
+    
+    // Mostrar mensaje exitoso
+    ldr x0, =mensaje_guardado
+    mov x1, #len_guardado
+    bl imprimir_texto
+
     // Finalizar correctamente
     mov x0, #0
     mov x8, #SYS_EXIT
@@ -423,3 +514,14 @@ error_carga:
     mov x0, #1
     mov x8, #SYS_EXIT
     svc #0
+
+error_guardado:
+
+    ldr x0, =mensaje_error_guardado
+    mov x1, #len_error_guardado
+    bl imprimir_texto
+
+    mov x0, #1
+    mov x8, #SYS_EXIT
+    svc #0
+    
