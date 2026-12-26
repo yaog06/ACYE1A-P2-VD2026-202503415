@@ -19,6 +19,9 @@
 .extern filtro_sepia
 .extern imprimir_lista_u32
 .extern filtro_negativo
+.extern leer_linea
+.extern ocultar_mensaje
+.extern extraer_mensaje
 
 // Constantes de llamadas al sistema
 // El número 63 identifica la llamada al sistema "read" en Linux
@@ -36,6 +39,8 @@
 .equ STDOUT, 1
 // Determina la capacidad de memoria que reservaremos para almacenar la ruta de la imagen (Capacidad del búfer de la ruta)
 .equ MAX_RUTA, 1024
+
+.equ CAPACIDAD_MENSAJE, 101
 
 .section .data
 
@@ -126,9 +131,37 @@
     mensaje_negativo_guardado: .ascii "Imagen guardada en resultados/negativo.bmp\n"
     len_negativo_guardado = . - mensaje_negativo_guardado
 
+    solicitar_mensaje: .ascii "Ingrese el mensaje ASCII a ocultar: "
+    len_solictar_mensaje = . - solicitar_mensaje
+
+    mensaje_oculto: .ascii "Mensaje ocultado correctamente.\n"
+    len_mensaje_oculto = . - mensaje_oculto
+
+    mensaje_error_espacio: .ascii "Error: espacio insuficiente para el mensaje.\n"
+    len_error_espacio = . - mensaje_error_espacio
+
+    mensaje_error_texto: .ascii "Error: mensaje invalido o demasiado largo.\n"
+    len_error_texto = . - mensaje_error_texto
+
+    ruta_oculta: .asciz "resultados/oculta.bmp"
+
+    mensaje_oculto_guardado: .ascii "Imagen guardada en resultado/oculta.bmp\n"
+    len_oculto_guardado = . - mensaje_oculto_guardado
+
+    mensaje_extrayendo: .ascii "Extrayendo mensaje oculto...\n"
+    len_extrayendo = . - mensaje_extrayendo
+
+    mensaje_extraido: .ascii "Mensaje recuperado: "
+    len_extraido = . - mensaje_extraido
+
+    mensaje_error_extraccion: .ascii "Error: mensaje oculto invalido o incompleto.\n"
+    len_error_extraccion = . - mensaje_error_extraccion
+
 .section .bss   // sección de memoria para datos sin inicializar
 
     ruta_imagen: .skip MAX_RUTA     // (.skip 1024) reserva 1024 bytes de memoria
+
+    buffer_mensaje: .skip CAPACIDAD_MENSAJE  // (.skip 101) reserva 101 bytes para almacenar hasta 100 caracteres y su terminador nulo
 
 .section .text
 
@@ -141,41 +174,19 @@ _start:
     mov x8, #SYS_WRITE
     svc #0
 
+// Esta parte se usa tanto para leer rutas como para leer mensajes 
     // Leer la ruta ingresada
-    mov x0, #STDIN
-    ldr x1, =ruta_imagen
-    // #(MAX_RUTA - 1) Permite leer hasta 1023 bytes porque se reserva el último espacio para el caracter nulo 0x00
-    mov x2, #(MAX_RUTA - 1)
-    mov x8, #SYS_READ
-    svc #0
+    ldr x0, =ruta_imagen
+    mov x1, #MAX_RUTA
+    bl leer_linea
 
-    // Verificar que se leyeron datos
+    // Verificar longitud
     cmp x0, #0
-    b.le ruta_invalida          // b.le Salta si es menor o igual
+    b.le ruta_invalida
 
-    // Colocar un byte nulo al final
+    // Recuperar direccion de la ruta
     ldr x1, =ruta_imagen
-    strb wzr, [x1, x0]
-
-    // Buscar el salto de linea
-    mov x2, #0
-
-buscar_salto:
-
-    cmp x2, x0
-    b.ge validar_ruta       // b.ge Salta si es mayor o igual
-
-    ldrb w3, [x1, x2]       // ldrb Lee un byte desde memoria
-    cmp w3, #10
-    b.eq eliminar_salto     // b.eq Salta sin son iguales
-
-    add x2, x2, #1
-    b buscar_salto
-
-eliminar_salto:
-
-    strb wzr, [x1, x2]      // strb Escribe un byte en memoria. wzr Registro cuyo valor siempre es cero.
-
+// -------
 validar_ruta:
 
     // Verificar que la ruta comience con '/'
@@ -345,11 +356,11 @@ validar_ruta:
     mov x1, #1
     bl imprimir_texto
 
-    // seleccionar temporalmente negativo
-    // Me servira solo para comprobar que el filtro sepia funciona
-    // Posteriormente despues de crear el menu, podre decidir que filtro quiero aplicar
-    // De tal manera que no se tenga que recorrer el filtro de grises si quiero el filtro negativo
-    b ejecutar_negativo
+    // seleccionar temporalmente para extraer el mensaje. Me servira solo para comprobar que la
+    // extraccion del mensaje funciona. Posteriormente despues de crear el menu, podre
+    // decidir si la imagen que guardare es de un filtro, para ocultar o extraer el mensaje
+    // De tal manera que no se tenga que recorrer alguno de los filtros o la funcion para ocultar un mensaje
+    b ejecutar_extraer
 
 ejecutar_grises:    
     // =================== PROCESO PARA APLICAR EL FILTRO GRIS ================
@@ -533,6 +544,105 @@ ejecutar_negativo:
     mov x1, #len_negativo_guardado
     bl imprimir_texto
     
+    b fin_programa
+
+ejecutar_ocultar:
+
+    // Solicitar mensaje
+    ldr x0, =solicitar_mensaje
+    mov x1, #len_solictar_mensaje
+    bl imprimir_texto
+
+    // Leer mensaje
+    ldr x0, =buffer_mensaje
+    mov x1, #CAPACIDAD_MENSAJE
+    bl leer_linea
+
+    // Verificar entrada
+    cmp x0, #0
+    b.lt error_texto
+
+    // Enviar longitud del mensaje
+    mov x5, x0
+
+    // Enviar argumentos
+    mov x0, x22
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    ldr x4, =buffer_mensaje
+
+    // Ocultar mensaje
+    bl ocultar_mensaje
+
+    // Verificar errores 
+    cmp x0, #-1
+    b.eq error_espacio 
+
+    cmp x0, #0
+    b.ne error_texto
+
+    // Mostrar confirmacion
+    ldr x0, =mensaje_oculto
+    mov x1, #len_mensaje_oculto
+    bl imprimir_texto
+
+    // Guardar imagen
+    ldr x0, =ruta_oculta
+    mov x1, x21
+    bl bmp_guardar_imagen
+
+    cmp x0, #0
+    b.lt error_guardado
+
+    // Confirmar guardado 
+    ldr x0, =mensaje_oculto_guardado
+    mov x1, #len_oculto_guardado
+    bl imprimir_texto
+
+    b fin_programa
+
+ejecutar_extraer:
+
+    // Mostrar mensaje de extraccion
+    ldr x0, =mensaje_extrayendo
+    mov x1, #len_extrayendo
+    bl imprimir_texto
+
+    // Enviar argumentos
+    mov x0, x22
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    ldr x4, =buffer_mensaje
+
+    // Extraer mensaje
+    bl extraer_mensaje
+
+    // Verificar resultado
+    cmp x0, #0
+    b.lt error_extraccion 
+
+    // Guardar longitud del mensaje
+    mov x26, x0
+
+    // Mostrar encabezado
+    ldr x0, =mensaje_extraido
+    mov x1, #len_extraido
+    bl imprimir_texto
+
+    // Mostrar mensaje recuperado
+    ldr x0, =buffer_mensaje
+    mov x1, x26
+    bl imprimir_texto
+
+    // Mostrar salto de linea
+    ldr x0, =salto_linea
+    mov x1, #1
+    bl imprimir_texto
+
+    b fin_programa
+
 fin_programa:
 
     // Finalizar correctamente
@@ -673,3 +783,34 @@ error_guardado:
     mov x0, #1
     mov x8, #SYS_EXIT
     svc #0
+
+error_espacio:
+
+    ldr x0, =mensaje_error_espacio
+    mov x1, #len_error_espacio
+    bl imprimir_texto
+
+    mov x0, #1
+    mov x8, #SYS_EXIT
+    svc #0
+
+error_texto:
+
+    ldr x0, =mensaje_error_texto
+    mov x1, #len_error_texto
+    bl imprimir_texto
+
+    mov x0, #1
+    mov x8, #SYS_EXIT
+    svc #0
+
+error_extraccion:
+
+    ldr x0, =mensaje_error_extraccion
+    mov x1, #len_error_extraccion
+    bl imprimir_texto
+
+    mov x0, #1
+    mov x8, #SYS_EXIT
+    svc #0
+    

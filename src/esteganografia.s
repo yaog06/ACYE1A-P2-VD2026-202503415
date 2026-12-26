@@ -1,0 +1,256 @@
+.global ocultar_mensaje
+.global extraer_mensaje
+
+.equ MAX_MENSAJE, 100
+.equ MASCARA_LIMPIAR, 0xFE
+
+.section .text
+
+// Ocultar mensaje mediante LSB
+// x0 = direccion del primer pixel
+// x1 = ancho
+// x2 = alto
+// x3 = stride
+// x4 = direccion del mensaje
+// x5 = longitud del mensaje
+
+ocultar_mensaje:
+
+    // Validar longitud maxima
+    cmp x5, #MAX_MENSAJE
+    b.hi mensaje_invalido
+
+    // Calcular bytes utiles por fila, sin padding
+    add x6, x1, x1, lsl #1
+
+    // Calcular capacidad total en bits
+    mul x7, x6, x2
+
+    // Calcular bits requeridos
+    add x8, x5, #1
+    lsl x8, x8, #3
+
+    // Comprobar capacidad
+    cmp x8, x7
+    b.hi mensaje_sin_espacio
+
+    // Validar caracteres ASCII
+    mov x10, #0
+
+validar_ascii:
+
+    cmp x10, x5
+    b.hs iniciar_ocultamiento
+
+    ldrb w11, [x4, x10]
+
+    cbz w11, mensaje_invalido
+
+    cmp w11, #127
+    b.hi mensaje_invalido
+
+    add x10, x10, #1
+    b validar_ascii
+
+iniciar_ocultamiento:
+
+    // Direccion de la fila actual
+    mov x7, x0
+
+    // Posicion dentro de la fila
+    mov x9, #0
+
+    // Indice del caracter
+    mov x10, #0
+
+ocultar_caracter:
+
+    // Comprobar si llegamos al final
+    cmp x10, x5
+    b.eq ocultar_terminador
+
+    // Leer caracter ASCII
+    ldrb w11, [x4, x10]
+
+    b preparar_bits
+
+ocultar_terminador:
+
+    // Ocultar byte nulo
+    mov w11, #0
+
+preparar_bits:
+
+    // Cada caracter contiene 8 bits
+    mov x12, #8
+
+ocultar_bit:
+
+    // Leer byte de color
+    ldrb w14, [x7, x9]
+
+    // Obtener bit del mensaje
+    and w15, w11, #1
+
+    // Limpiar ultimo bit del color
+    and w14, w14, #MASCARA_LIMPIAR
+
+    // Insertar bit del mensaje
+    orr w14, w14, w15
+
+    // Guardar color modificado
+    strb w14, [x7, x9]
+
+    // Preparar siguiente bit
+    lsr w11, w11, #1
+
+    // Avanzar al siguiente byte
+    add x9, x9, #1
+
+    // Verificar final de fila
+    cmp x9, x6
+    b.ne continuar_ocultamiento
+
+    // Saltar padding
+    add x7, x7, x3
+    mov x9, #0
+
+continuar_ocultamiento:
+
+    subs x12, x12, #1
+    b.ne ocultar_bit
+
+    // Verificar si ocultamos el terminador
+    cmp x10, x5
+    b.eq mensaje_ocultado
+
+    // Avanzar al siguiente caracter
+    add x10, x10, #1
+    b ocultar_caracter
+
+mensaje_ocultado:
+
+    mov x0, #0
+    ret
+
+mensaje_sin_espacio:
+
+    mov x0, #-1
+    ret
+
+mensaje_invalido:
+
+    mov x0, #-2
+    ret
+
+// Extraer mensaje mediante LSB
+// x0 = direccion del primer pixel
+// x1 = ancho
+// x2 = alto absoluto
+// x3 = stride
+// x4 = direccion del buffer del mensaje
+
+// Retorno:
+// x0 >= 0 = cantidad de caracteres extraidos
+// x0 = -1 = mensaje invalido o incompleto
+
+extraer_mensaje:
+
+    // Calcular bytes utiles por fila
+    add x6, x1, x1, lsl #1
+
+    // Calcular total de bytes utiles
+    mul x7, x6, x2
+
+    // Guardar direccion de la fila
+    mov x8, x0
+
+    // Posicion dentro de la fila
+    mov x9, #0
+
+    // Contador de caracteres extraidos
+    mov x10, #0
+
+extraer_caracter:
+
+    // Verificar que existan 8 bytes disponibles
+    cmp x7, #8
+    b.lo extraccion_invalida
+
+    // Posicion del bit
+    mov x11, #0
+
+    // Caracter que estamos reconstruyendo
+    mov w12, #0
+
+extraer_bit:
+
+    // Leer byte de color
+    ldrb w13, [x8, x9]
+
+    // Obtener el bit menos significativo
+    and w14, w13, #1
+
+    // Colocar el bit en su posicion
+    lsl w14, w14, w11
+
+    // Incorporar el bit al caracter
+    orr w12, w12, w14
+
+    // Reducir bytes disponibles
+    sub x7, x7, #1
+
+    // Avanzar al siguiente byte
+    add x9, x9, #1
+
+    // Verificar fin de fila
+    cmp x9, x6
+    b.ne continuar_extraccion
+
+    // Avanzar a la siguiente fila
+    add x8, x8, x3
+
+    // Reiniciar posicion
+    mov x9, #0
+
+continuar_extraccion:
+
+    // Avanzar al siguiente bit
+    add x11, x11, #1
+
+    cmp x11, #8
+    b.ne extraer_bit
+
+    // Verificar terminador nulo
+    cbz w12, extraccion_correcta
+
+    // Validar caracter ASCII
+    cmp w12, #127
+    b.hi extraccion_invalida
+
+    // Verificar limite de caracteres
+    cmp x10, #MAX_MENSAJE
+    b.hs extraccion_invalida
+
+    // Guardar caracter en el buffer
+    strb w12, [x4, x10]
+
+    // Incrementar contador
+    add x10, x10, #1
+
+    b extraer_caracter
+
+extraccion_correcta:
+
+    // Agregar terminador nulo al buffer
+    strb wzr, [x4, x10]
+
+    // Retornar longitud del mensaje
+    mov x0, x10
+    ret
+
+extraccion_invalida:
+
+    // Retornar error
+    mov x0, #-1
+    ret

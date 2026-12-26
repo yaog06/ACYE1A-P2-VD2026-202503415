@@ -1,9 +1,13 @@
 .global imprimir_texto
 .global imprimir_entero
 .global imprimir_lista_u32
+.global leer_linea
 
 .equ SYS_WRITE, 64
 .equ STDOUT, 1
+
+.equ SYS_READ, 63
+.equ STDIN, 0
 
 .section .text
 
@@ -119,4 +123,93 @@ fin_lista:
     ldp x19, x20, [sp], #32
 
     ret
-    
+
+// Leer una linea desde el teclado
+// x0 = direccion del buffer
+// x1 = capacidad del buffer
+// Retonrar longitud o -1 si ocurre un error
+
+leer_linea:
+
+    sub sp, sp, #16
+
+    // Guardar direccion y capacidad
+    mov x9, x0
+    cmp x1, #1
+    b.lo leer_linea_error
+
+    sub x10, x1, #1
+
+    // Longitud del texto
+    mov x11, #0
+
+    // Indicador de entrada invalida
+    mov x12, #0
+
+leer_linea_ciclo:
+
+    // Leer un byte
+    mov x0, #STDIN
+    mov x1, sp
+    mov x2, #1
+    mov x8, #SYS_READ
+    svc #0
+
+    cmn x0, #4
+    b.eq leer_linea_ciclo
+
+    cmp x0, #0
+    b.lt leer_linea_error
+    b.eq leer_linea_eof
+
+    // Obtener caracter
+    ldrb w13, [sp]
+
+    // Comprobar salto de linea
+    cmp w13, #10
+    b.eq leer_linea_fin
+
+    // Descartar el resto de una linea invalida
+    cbnz x12, leer_linea_ciclo
+
+    // Rechazar bytes nulos
+    cbz w13, leer_linea_invalida
+
+    // Comprobar capacidad
+    cmp x11, x10
+    b.hs leer_linea_invalida
+
+    // Guardar caracter
+    strb w13, [x9, x11]
+
+    add x11, x11, #1
+    b leer_linea_ciclo
+
+leer_linea_invalida:
+
+    mov x12, #1
+    b leer_linea_ciclo
+
+leer_linea_eof:
+
+    cbz x11, leer_linea_error
+
+leer_linea_fin:
+
+    cbnz x12, leer_linea_error
+
+    // Colocar terminador nulo
+    strb wzr, [x9, x11]
+
+    // Retornar longitud
+    mov x0, x11
+
+    add sp, sp, #16
+    ret
+
+leer_linea_error:
+
+    mov x0, #-1
+
+    add sp, sp, #16
+    ret
