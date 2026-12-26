@@ -1,5 +1,6 @@
 .global imprimir_texto
 .global imprimir_entero
+.global imprimir_lista_u32
 
 .equ SYS_WRITE, 64
 .equ STDOUT, 1
@@ -71,6 +72,51 @@ convertir_entero:
 
     // Liberar memoria temporal
     add sp, sp, #32
+
+    ret
+
+.section .rodata
+    separador_lista: .ascii " "
+    salto_lista: .ascii "\n"
+
+.section .text
+
+// Imprimir lista de enteros de 32 bits
+// x0 = direccion de la lista
+// x1 = cantidad de valores
+
+imprimir_lista_u32:
+
+    stp x19, x20, [sp, #-32]
+    str x30, [sp, #16]
+
+    mov x19, x0
+    mov x20, x1
+
+    cbz x20, fin_lista
+
+imprimir_lista_ciclo:
+
+    ldr w0, [x19]
+    bl imprimir_entero
+
+    ldr x0, =separador_lista
+    mov x1, #1
+    bl imprimir_texto
+
+    add x19, x19, #4
+
+    subs x20, x20, #1
+    b.ne imprimir_lista_ciclo
+
+fin_lista:
+
+    ldr x0, =salto_lista
+    mov x1, #1
+    bl imprimir_texto
+
+    ldr x30, [sp, #16]
+    ldp x19, x20, [sp], #32
 
     ret
     

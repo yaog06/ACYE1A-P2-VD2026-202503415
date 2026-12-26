@@ -16,6 +16,8 @@
 .extern bmp_sumar_pixeles
 .extern filtro_grises
 .extern bmp_guardar_imagen
+.extern filtro_sepia
+.extern imprimir_lista_u32
 
 // Constantes de llamadas al sistema
 // El número 63 identifica la llamada al sistema "read" en Linux
@@ -96,6 +98,21 @@
 
     mensaje_error_guardado: .ascii "Error: no se pudo guardar la imagen.\n"
     len_error_guardado = . - mensaje_error_guardado
+
+    mensaje_sepia: .ascii "Aplicando filtro sepia...\n"
+    len_sepia = . - mensaje_sepia
+
+    mensaje_traza_sepia: .ascii "Producto R,G,B | S | S+512 | Division | Final\n"
+    len_traza_sepia = . - mensaje_traza_sepia
+
+    msg_sepia_r: .ascii "R: "
+    msg_sepia_g: .ascii "G: "
+    msg_sepia_b: .ascii "B: "
+
+    ruta_sepia: .asciz "resultados/sepia.bmp"
+
+    mensaje_sepia_guardado: .ascii "Imagen guardada en resultados/sepia.bmp\n"
+    len_sepia_guardado = . - mensaje_sepia_guardado
 
 .section .bss   // sección de memoria para datos sin inicializar
 
@@ -316,6 +333,14 @@ validar_ruta:
     mov x1, #1
     bl imprimir_texto
 
+    // seleccionar temporalmente sepia
+    // Me servira solo para comprobar que el filtro sepia funciona
+    // Posteriormente despues de crear el menu, podre decidir que filtro quiero aplicar
+    // De tal manera que no se tenga que recorrer el filtro de grises si quiero el filtro sepia
+    b ejecutar_sepia
+
+ejecutar_grises:    
+    // =================== PROCESO PARA APLICAR EL FILTRO GRIS ================
     // Mostrar mensaje del filtro
     ldr x0, =mensaje_grises
     mov x1, #len_grises
@@ -385,6 +410,73 @@ validar_ruta:
     ldr x0, =mensaje_guardado
     mov x1, #len_guardado
     bl imprimir_texto
+
+    // Evitar que grises ejecute tambien sepia
+    b fin_programa
+
+ejecutar_sepia:
+    // =================== PROCESO PARA APLICAR EL FILTRO SEPIA ================
+    // Mostrar mensaje del filtro
+    ldr x0, =mensaje_sepia
+    mov x1, #len_sepia
+    bl imprimir_texto
+
+    // Enviar argumentos
+    mov x0, x22
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+
+    bl filtro_sepia
+
+    mov x27, x0
+
+    // Mostrar encabezado
+    ldr x0, =mensaje_traza_sepia
+    mov x1, #len_traza_sepia
+    bl imprimir_texto
+
+    // Mostrar calculos del rojo
+    ldr x0, =msg_sepia_r
+    mov x1, #3
+    bl imprimir_texto
+
+    mov x0, x27
+    mov x1, #7
+    bl imprimir_lista_u32
+
+    // Mostrar calculos del verde
+    ldr x0, =msg_sepia_g
+    mov x1, #3
+    bl imprimir_texto
+
+    add x0, x27, #28
+    mov x1, #7
+    bl imprimir_lista_u32
+
+    // Mostrar calculos del azul
+    ldr x0, =msg_sepia_b
+    mov x1, #3
+    bl imprimir_texto
+
+    add x0, x27, #56
+    mov x1, #7
+    bl imprimir_lista_u32
+
+    // Guardar imagen sepia
+    ldr x0, =ruta_sepia
+    mov x1, x21
+    bl bmp_guardar_imagen
+
+    cmp x0, #0
+    b.lt error_guardado
+
+    // Mostrar mensaje de exito
+    ldr x0, =mensaje_sepia_guardado
+    mov x1, #len_sepia_guardado
+    bl imprimir_texto
+    
+fin_programa:
 
     // Finalizar correctamente
     mov x0, #0
@@ -524,4 +616,3 @@ error_guardado:
     mov x0, #1
     mov x8, #SYS_EXIT
     svc #0
-    
