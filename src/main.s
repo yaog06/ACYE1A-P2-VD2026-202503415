@@ -18,6 +18,7 @@
 .extern bmp_guardar_imagen
 .extern filtro_sepia
 .extern imprimir_lista_u32
+.extern filtro_negativo
 
 // Constantes de llamadas al sistema
 // El número 63 identifica la llamada al sistema "read" en Linux
@@ -113,6 +114,17 @@
 
     mensaje_sepia_guardado: .ascii "Imagen guardada en resultados/sepia.bmp\n"
     len_sepia_guardado = . - mensaje_sepia_guardado
+
+    mensaje_negativo: .ascii "Aplicando filtro negativo...\n"
+    len_negativo = . - mensaje_negativo
+
+    mensaje_traza_negativo: .ascii "B G R | 255-B 255-G 255-R: "
+    len_traza_negativo = . - mensaje_traza_negativo
+
+    ruta_negativo: .asciz "resultados/negativo.bmp"
+
+    mensaje_negativo_guardado: .ascii "Imagen guardada en resultados/negativo.bmp\n"
+    len_negativo_guardado = . - mensaje_negativo_guardado
 
 .section .bss   // sección de memoria para datos sin inicializar
 
@@ -333,11 +345,11 @@ validar_ruta:
     mov x1, #1
     bl imprimir_texto
 
-    // seleccionar temporalmente sepia
+    // seleccionar temporalmente negativo
     // Me servira solo para comprobar que el filtro sepia funciona
     // Posteriormente despues de crear el menu, podre decidir que filtro quiero aplicar
-    // De tal manera que no se tenga que recorrer el filtro de grises si quiero el filtro sepia
-    b ejecutar_sepia
+    // De tal manera que no se tenga que recorrer el filtro de grises si quiero el filtro negativo
+    b ejecutar_negativo
 
 ejecutar_grises:    
     // =================== PROCESO PARA APLICAR EL FILTRO GRIS ================
@@ -474,6 +486,51 @@ ejecutar_sepia:
     // Mostrar mensaje de exito
     ldr x0, =mensaje_sepia_guardado
     mov x1, #len_sepia_guardado
+    bl imprimir_texto
+
+    // Evitar ejecutar dos filtros consecutivamente
+    b fin_programa
+
+ejecutar_negativo:
+    // =================== PROCESO PARA APLICAR EL FILTRO NEGATIVO ================
+    // Mostrar mensaje del filtro
+    ldr x0, =mensaje_negativo
+    mov x1, #len_negativo
+    bl imprimir_texto
+
+    // Enviar argumentos
+    mov x0, x22
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+
+    // Aplicar filtro
+    bl filtro_negativo
+
+    // Guardar direccion de los calculos
+    mov x27, x0
+
+    // Mostrar encabezado
+    ldr x0, =mensaje_traza_negativo
+    mov x1, #len_traza_negativo
+    bl imprimir_texto
+
+    // Imprimir los seis valores
+    mov x0, x27
+    mov x1, #6
+    bl imprimir_lista_u32
+
+    // Guardar imagen
+    ldr x0, =ruta_negativo
+    mov x1, x21
+    bl bmp_guardar_imagen
+
+    cmp x0, #0
+    b.lt error_guardado
+
+    // Mostrar mensaje exitoso
+    ldr x0, =mensaje_negativo_guardado
+    mov x1, #len_negativo_guardado
     bl imprimir_texto
     
 fin_programa:

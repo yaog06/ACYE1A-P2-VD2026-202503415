@@ -1,5 +1,6 @@
 .global filtro_grises
 .global filtro_sepia
+.global filtro_negativo
 
 // Coeficientes del filtro
 .equ PESO_R, 306
@@ -35,6 +36,11 @@
     // de 4 bytes para cada uno de los tres canales
     .balign 4
     traza_sepia: .skip 84
+
+    // Este buffer guardara 6 valores.
+    // Los 3 canales originales y los 3 canales modificados del primer pixel
+    .balign 4
+    traza_negativo: .skip 24
 
 .section .text
 
@@ -287,5 +293,84 @@ sepia_pixel:
     ldp x23, x24, [sp, #32]
     ldp x21, x22, [sp, #16]
     ldp x19, x20, [sp], #96
+
+    ret
+
+// Aplicar filtro negativo 
+// x0 = direccion del primer pixel
+// x1 = ancho
+// x2 = alto
+// x3 = stride
+
+filtro_negativo:
+
+    // Direccion de la fila actual
+    mov x4, x0
+
+    // Cantidad de filas
+    mov x5, x2
+
+    // Direccion de los calculos
+    ldr x8, =traza_negativo
+
+    // Validar maximo de un canal
+    mov w12, #MAX_COLOR
+
+negativo_fila:
+
+    // Cantidad de pixeles por fila
+    mov x6, x1
+
+    // Direccion del pixel actual
+    mov x7, x4
+
+negativo_pixel:
+
+    // Leer colores originales
+    ldrb w9, [x7]       // B 
+    ldrb w10, [x7, #1]  // G 
+    ldrb w11, [x7, #2]  // R 
+
+    // Calcular colores negativos
+    // El registro w12 contiene el valor máximo 255
+    sub w13, w12, w9    // Nuevo azul
+    sub w14, w12, w10   // Nuevo verde
+    sub w15, w12, w11   // Nuevo rojo
+
+    // Guardar calculos del primer pixel
+    cbz x8, guardar_negativo
+
+    str w9, [x8]
+    str w10, [x8, #4]
+    str w11, [x8, #8]
+
+    str w13, [x8, #12]
+    str w14, [x8, #16]
+    str w15, [x8, #20]
+
+    // No guardar los demas calculos
+    mov x8, #0
+
+guardar_negativo:
+
+    // Guardar nuevos colores
+    strb w13, [x7]
+    strb w14, [x7, #1]
+    strb w15, [x7, #2]
+
+    // Avanzar al siguiente pixel
+    add x7, x7, #3
+
+    subs x6, x6, #1
+    b.ne negativo_pixel
+
+    // Avanzar a la siguiente fila
+    add x4, x4, x3
+
+    subs x5, x5, #1
+    b.ne negativo_fila
+
+    // Retornar direccion de los calculos
+    ldr x0, =traza_negativo
 
     ret
