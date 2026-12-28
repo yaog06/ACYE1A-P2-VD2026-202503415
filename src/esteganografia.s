@@ -15,6 +15,15 @@
     separador_lsb: .ascii " -> "
     salto_lsb: .ascii "\n"
 
+    mensaje_segunda_letra: .ascii "Segunda letra: "
+    len_segunda_letra = . - mensaje_segunda_letra
+
+    mensaje_binario_letra: .ascii "Binario de la segunda letra: "
+    len_binario_letra = . - mensaje_binario_letra
+
+    orden_canales_lsb: .ascii "R B G R B G R B "
+
+
 .section .text
 
 // Ocultar mensaje mediante LSB
@@ -175,13 +184,31 @@ mensaje_ocultado:
 
     // Preservar registros y direccion de retorno
     stp x19, x20, [sp, #-32]!
-    str x30, [sp, #16]
+    stp x21, x30, [sp, #16]
 
     // Obtener direccion de la traza
     ldr x19, =traza_segundo_lsb
 
     // Cantidad de pares a imprimir
     mov x20, #8
+
+    // Guardar direccion de la segunda letra
+    add x21, x4, #1
+
+    // Mostrar encabezado
+    ldr x0, =mensaje_segunda_letra
+    mov x1, #len_segunda_letra
+    bl imprimir_texto
+
+    // Imprimir segunda letra
+    mov x0, x21
+    mov x1, #1
+    bl imprimir_texto
+
+    // Imprimir salto de linea
+    ldr x0, =salto_lsb
+    mov x1, #1
+    bl imprimir_texto
 
 imprimir_traza_lsb:
 
@@ -203,15 +230,29 @@ imprimir_traza_lsb:
     mov x1, #1
     bl imprimir_texto
 
-    // Avanzar al siguiente para
+    // Avanzar al siguiente par
     add x19, x19, #2
 
     // Repetir hasta imprimir los 8 pares
     subs x20, x20, #1
     b.ne imprimir_traza_lsb
 
+    // Mostrar encabezado del binario
+    ldr x0, =mensaje_binario_letra
+    mov x1, #len_binario_letra
+    bl imprimir_texto
+
+    // Imprimir segunda letra en binario
+    ldrb w0, [x21]
+    bl imprimir_binario8
+
+    // Imprimir salto de linea
+    ldr x0, =salto_lsb
+    mov x1, #1
+    bl imprimir_texto
+
     // Recuperar registros
-    ldr x30, [sp, #16]
+    ldp x21, x30, [sp, #16]
     ldp x19, x20, [sp], #32
 
 retornar_ocultamiento:
