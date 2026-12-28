@@ -246,74 +246,6 @@ linea_capacidad_invalida:
     mov x0, #-1
     ret
 
-leer_linea_ciclo:
-
-    // Leer un byte
-    mov x0, #STDIN
-    mov x1, sp
-    mov x2, #1
-    mov x8, #SYS_READ
-    svc #0
-
-    cmn x0, #4
-    b.eq leer_linea_ciclo
-
-    cmp x0, #0
-    b.lt leer_linea_error
-    b.eq leer_linea_eof
-
-    // Obtener caracter
-    ldrb w13, [sp]
-
-    // Comprobar salto de linea
-    cmp w13, #10
-    b.eq leer_linea_fin
-
-    // Descartar el resto de una linea invalida
-    cbnz x12, leer_linea_ciclo
-
-    // Rechazar bytes nulos
-    cbz w13, leer_linea_invalida
-
-    // Comprobar capacidad
-    cmp x11, x10
-    b.hs leer_linea_invalida
-
-    // Guardar caracter
-    strb w13, [x9, x11]
-
-    add x11, x11, #1
-    b leer_linea_ciclo
-
-leer_linea_invalida:
-
-    mov x12, #1
-    b leer_linea_ciclo
-
-leer_linea_eof:
-
-    cbz x11, leer_linea_error
-
-leer_linea_fin:
-
-    cbnz x12, leer_linea_error
-
-    // Colocar terminador nulo
-    strb wzr, [x9, x11]
-
-    // Retornar longitud
-    mov x0, x11
-
-    add sp, sp, #16
-    ret
-
-leer_linea_error:
-
-    mov x0, #-1
-
-    add sp, sp, #16
-    ret
-
 // Imprmir un byte en binario 
 // w0 = valor a convertir 
 
@@ -373,7 +305,7 @@ binario8_convertir:
 // x1 = longitud de la ruta
 // Retono:
 // x0 = 0 extension valida
-// x1 = -1 extension invalida
+// x0 = -1 extension invalida
 
 validar_extension_bmp:
 

@@ -99,10 +99,6 @@
     mensaje_resultado_grises: .ascii "Filtro de escala de grises aplicado.\n"
     len_resultado_grises = . - mensaje_resultado_grises
 
-    // .asciz Almacena una cadena y agrega 0x00 al final
-    // La syscall openat necesita una ruta termina con un byte nulo
-    ruta_grises: .asciz "resultados/grises.bmp"
-
     mensaje_guardado: .ascii "Imagen guardada en resultado/grises.bmp\n"
     len_guardado = . - mensaje_guardado
 
@@ -119,8 +115,6 @@
     msg_sepia_g: .ascii "G: "
     msg_sepia_b: .ascii "B: "
 
-    ruta_sepia: .asciz "resultados/sepia.bmp"
-
     mensaje_sepia_guardado: .ascii "Imagen guardada en resultados/sepia.bmp\n"
     len_sepia_guardado = . - mensaje_sepia_guardado
 
@@ -129,8 +123,6 @@
 
     mensaje_traza_negativo: .ascii "B G R | 255-B 255-G 255-R: "
     len_traza_negativo = . - mensaje_traza_negativo
-
-    ruta_negativo: .asciz "resultados/negativo.bmp"
 
     mensaje_negativo_guardado: .ascii "Imagen guardada en resultados/negativo.bmp\n"
     len_negativo_guardado = . - mensaje_negativo_guardado
@@ -146,8 +138,6 @@
 
     mensaje_error_texto: .ascii "Error: mensaje invalido o demasiado largo.\n"
     len_error_texto = . - mensaje_error_texto
-
-    ruta_oculta: .asciz "resultados/oculta.bmp"
 
     mensaje_oculto_guardado: .ascii "Imagen guardada en resultado/oculta.bmp\n"
     len_oculto_guardado = . - mensaje_oculto_guardado
@@ -462,30 +452,10 @@ ejecutar_grises:
     mov x1, #len_calculos
     bl imprimir_texto
 
-    // Cantidad de valores a mostrar
-    mov x28, #6
-
-    mostrar_calculos_grises:
-
-        // Leer valor
-        ldr w0, [x27]
-        bl imprimir_entero
-
-        // Mostrar espacio
-        ldr x0, =espacio
-        mov x1, #1
-        bl imprimir_texto
-
-        // Avanzar al siguiente valor
-        add x27, x27, #4
-
-        subs x28, x28, #1
-        b.ne mostrar_calculos_grises
-    
-    // Salto de linea
-    ldr x0, =salto_linea
-    mov x1, #1
-    bl imprimir_texto
+    // Imprimir los seis valores de la traza
+    mov x0, x27
+    mov x1, #6
+    bl imprimir_lista_u32
     
     // Mostrar mensaje final
     ldr x0, =mensaje_resultado_grises

@@ -142,7 +142,7 @@ guardar_grises:
 // w3 = coeficiente R
 // w4 = coeficiente G
 // w5 = coeficiente B
-// w6 = direccion de traza o cero
+// x6 = direccion de traza o cero
 
 sepia_canal:
 
