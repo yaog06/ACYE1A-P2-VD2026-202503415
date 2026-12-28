@@ -22,6 +22,10 @@
 .extern leer_linea
 .extern ocultar_mensaje
 .extern extraer_mensaje
+.extern menu_mostrar
+.extern bmp_respaldar_imagen
+.extern bmp_restaurar_imagen
+.extern validar_extension_bmp
 
 // Constantes de llamadas al sistema
 // El número 63 identifica la llamada al sistema "read" en Linux
@@ -157,11 +161,34 @@
     mensaje_error_extraccion: .ascii "Error: mensaje oculto invalido o incompleto.\n"
     len_error_extraccion = . - mensaje_error_extraccion
 
+    mensaje_opcion_invalida: .ascii "Error: seleccione una opcion entre 1 y 6.\n"
+    len_opcion_invalida = . - mensaje_opcion_invalida
+
+    mensaje_despedida: .ascii "Programa finalizado correctamente.\n"
+    len_despedida = . - mensaje_despedida
+
+    solicitar_ruta_salida: .ascii "Ingrese la ruta de salida (.bmp): "
+    len_solicitar_salida = . - solicitar_ruta_salida
+
+    mensaje_guardado_salida: .ascii "Imagen guardada correctamente en: "
+    len_guardado_salida = . - mensaje_guardado_salida
+
+    mensaje_guardado_cancelado: .ascii "Guardado cencelado.\n"
+    len_guardado_cancelado = . - mensaje_guardado_cancelado
+
+    mensaje_ruta_salida_invalida: .ascii "Error: ruta invalida o extension diferente de .bmp.\n"
+    len_ruta_salida_invalida = . - mensaje_ruta_salida_invalida
+
+    mensaje_error_extension: .ascii "Error: el archivo debe tener extension .bmp.\n"
+    len_error_extension = . - mensaje_error_extension
+
 .section .bss   // sección de memoria para datos sin inicializar
 
     ruta_imagen: .skip MAX_RUTA     // (.skip 1024) reserva 1024 bytes de memoria
 
     buffer_mensaje: .skip CAPACIDAD_MENSAJE  // (.skip 101) reserva 101 bytes para almacenar hasta 100 caracteres y su terminador nulo
+
+    buffer_ruta_salida: .skip MAX_RUTA
 
 .section .text
 
@@ -193,6 +220,17 @@ validar_ruta:
     ldrb w3, [x1]
     cmp w3, #47             // cmp Compara dos valores
     b.ne ruta_invalida      // b.ne Salta si son diferentes
+
+    // Enviar argumentos
+    mov x1, x0
+    ldr x0, =ruta_imagen
+
+    // Validar extension
+    bl validar_extension_bmp
+
+    // Verificar resultado
+    cmp x0, #0
+    b.ne error_extension
 
     // Abrir archivo
     // Enviar la direccion de la ruta
@@ -356,11 +394,49 @@ validar_ruta:
     mov x1, #1
     bl imprimir_texto
 
-    // seleccionar temporalmente para extraer el mensaje. Me servira solo para comprobar que la
-    // extraccion del mensaje funciona. Posteriormente despues de crear el menu, podre
-    // decidir si la imagen que guardare es de un filtro, para ocultar o extraer el mensaje
-    // De tal manera que no se tenga que recorrer alguno de los filtros o la funcion para ocultar un mensaje
-    b ejecutar_extraer
+// Respaldar imagen original una sola vez
+mov x0, x21
+bl bmp_respaldar_imagen
+
+// Esta funcion ciclo_menu funciona de manera similar a un switch en un lenguaje de alto nivel
+ciclo_menu:
+
+    // Restaurar imagen original
+    mov x0, x21
+    bl bmp_restaurar_imagen
+
+    // Mostrar menu y obtener opcion
+    bl menu_mostrar
+
+    // Verificar error de lectura
+    cmp x0, #0
+    b.lt fin_programa
+
+    // Seleccionr operacion
+    cmp x0, #1
+    b.eq ejecutar_sepia
+
+    cmp x0, #2
+    b.eq ejecutar_grises
+
+    cmp x0, #3
+    b.eq ejecutar_negativo
+
+    cmp x0, #4
+    b.eq ejecutar_ocultar
+
+    cmp x0, #5
+    b.eq ejecutar_extraer
+
+    cmp x0, #6
+    b.eq ejecutar_salir
+
+    // Mostrar error de opcion invalida
+    ldr x0, =mensaje_opcion_invalida
+    mov x1, #len_opcion_invalida
+    bl imprimir_texto
+
+    b ciclo_menu
 
 ejecutar_grises:    
     // =================== PROCESO PARA APLICAR EL FILTRO GRIS ================
@@ -416,26 +492,7 @@ ejecutar_grises:
     mov x1, #len_resultado_grises
     bl imprimir_texto
 
-    // Obtener ruta de salida
-    ldr x0, =ruta_grises
-
-    // Enviar tamano real de la imagen
-    mov x1, x21
-
-    // Guardar imagen modificada
-    bl bmp_guardar_imagen
-
-    // Verificar resultado
-    cmp x0, #0
-    b.lt error_guardado
-    
-    // Mostrar mensaje exitoso
-    ldr x0, =mensaje_guardado
-    mov x1, #len_guardado
-    bl imprimir_texto
-
-    // Evitar que grises ejecute tambien sepia
-    b fin_programa
+    b guardar_resultado
 
 ejecutar_sepia:
     // =================== PROCESO PARA APLICAR EL FILTRO SEPIA ================
@@ -486,21 +543,7 @@ ejecutar_sepia:
     mov x1, #7
     bl imprimir_lista_u32
 
-    // Guardar imagen sepia
-    ldr x0, =ruta_sepia
-    mov x1, x21
-    bl bmp_guardar_imagen
-
-    cmp x0, #0
-    b.lt error_guardado
-
-    // Mostrar mensaje de exito
-    ldr x0, =mensaje_sepia_guardado
-    mov x1, #len_sepia_guardado
-    bl imprimir_texto
-
-    // Evitar ejecutar dos filtros consecutivamente
-    b fin_programa
+    b guardar_resultado
 
 ejecutar_negativo:
     // =================== PROCESO PARA APLICAR EL FILTRO NEGATIVO ================
@@ -531,20 +574,7 @@ ejecutar_negativo:
     mov x1, #6
     bl imprimir_lista_u32
 
-    // Guardar imagen
-    ldr x0, =ruta_negativo
-    mov x1, x21
-    bl bmp_guardar_imagen
-
-    cmp x0, #0
-    b.lt error_guardado
-
-    // Mostrar mensaje exitoso
-    ldr x0, =mensaje_negativo_guardado
-    mov x1, #len_negativo_guardado
-    bl imprimir_texto
-    
-    b fin_programa
+    b guardar_resultado
 
 ejecutar_ocultar:
 
@@ -575,7 +605,7 @@ ejecutar_ocultar:
     // Ocultar mensaje
     bl ocultar_mensaje
 
-    // Verificar errores 
+    // Verificar resultado
     cmp x0, #-1
     b.eq error_espacio 
 
@@ -587,20 +617,7 @@ ejecutar_ocultar:
     mov x1, #len_mensaje_oculto
     bl imprimir_texto
 
-    // Guardar imagen
-    ldr x0, =ruta_oculta
-    mov x1, x21
-    bl bmp_guardar_imagen
-
-    cmp x0, #0
-    b.lt error_guardado
-
-    // Confirmar guardado 
-    ldr x0, =mensaje_oculto_guardado
-    mov x1, #len_oculto_guardado
-    bl imprimir_texto
-
-    b fin_programa
+    b guardar_resultado
 
 ejecutar_extraer:
 
@@ -639,6 +656,85 @@ ejecutar_extraer:
     // Mostrar salto de linea
     ldr x0, =salto_linea
     mov x1, #1
+    bl imprimir_texto
+
+    b ciclo_menu
+
+guardar_resultado:
+
+    // Solicitar ruta de salida
+    ldr x0, =solicitar_ruta_salida
+    mov x1, #len_solicitar_salida
+    bl imprimir_texto
+
+    // Leer ruta ingresada
+    ldr x0, =buffer_ruta_salida
+    mov x1, #MAX_RUTA
+    bl leer_linea
+
+    // Verificar ruta demasiado larga o invalida
+    cmn x0, #1
+    b.eq error_ruta_salida
+
+    // Verificar entrada
+    cmp x0, #0
+    b.le cancelar_guardado
+
+    // Guardar longitud de la ruta
+    mov x26, x0
+
+    // Enviar argumentos
+    mov x1, x0
+    ldr x0, =buffer_ruta_salida
+
+    // validar extension
+    bl validar_extension_bmp
+
+    // Verificar resultado
+    cmp x0, #0
+    b.ne error_ruta_salida
+
+    // Enviar argumentos
+    ldr x0, =buffer_ruta_salida
+    mov x1, x21
+
+    // Guardar imagen modificada
+    bl bmp_guardar_imagen
+
+    // Verificar resultado
+    cmp x0, #0
+    b.lt error_guardado
+
+    // Mostrar mensaje exitoso
+    ldr x0, =mensaje_guardado_salida
+    mov x1, #len_guardado_salida
+    bl imprimir_texto
+
+    // Mostrar ruta utilizada
+    ldr x0, =buffer_ruta_salida
+    mov x1, x26
+    bl imprimir_texto
+
+    // Imprimir salto de linea
+    ldr x0, =salto_linea
+    mov x1, #1
+    bl imprimir_texto
+
+    b ciclo_menu
+
+cancelar_guardado:
+
+    ldr x0, =mensaje_guardado_cancelado
+    mov x1, #len_guardado_cancelado
+    bl imprimir_texto
+
+    b ciclo_menu
+
+ejecutar_salir:
+
+    // Mostrar mensaje de despedida
+    ldr x0, =mensaje_despedida
+    mov x1, #len_despedida
     bl imprimir_texto
 
     b fin_programa
@@ -780,9 +876,9 @@ error_guardado:
     mov x1, #len_error_guardado
     bl imprimir_texto
 
-    mov x0, #1
-    mov x8, #SYS_EXIT
-    svc #0
+    // Se coloca para que cuando no se pueda guardar una imagen, se tenga
+    // la oportunidad de ingresar otra ruta sin aplicar nuevamente el filtro
+    b guardar_resultado
 
 error_espacio:
 
@@ -790,9 +886,7 @@ error_espacio:
     mov x1, #len_error_espacio
     bl imprimir_texto
 
-    mov x0, #1
-    mov x8, #SYS_EXIT
-    svc #0
+    b ciclo_menu
 
 error_texto:
 
@@ -800,9 +894,7 @@ error_texto:
     mov x1, #len_error_texto
     bl imprimir_texto
 
-    mov x0, #1
-    mov x8, #SYS_EXIT
-    svc #0
+    b ciclo_menu
 
 error_extraccion:
 
@@ -810,7 +902,24 @@ error_extraccion:
     mov x1, #len_error_extraccion
     bl imprimir_texto
 
+    b ciclo_menu
+
+error_ruta_salida:
+
+    ldr x0, =mensaje_ruta_salida_invalida
+    mov x1, #len_ruta_salida_invalida
+    bl imprimir_texto
+
+    b guardar_resultado
+
+error_extension:
+
+    // Mostrar mensaje de error
+    ldr x0, =mensaje_error_extension
+    mov x1, #len_error_extension
+    bl imprimir_texto
+
+    // Finalizar con error
     mov x0, #1
     mov x8, #SYS_EXIT
     svc #0
-    

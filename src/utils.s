@@ -2,6 +2,8 @@
 .global imprimir_entero
 .global imprimir_lista_u32
 .global leer_linea
+.global imprimir_binario8
+.global validar_extension_bmp
 
 .equ SYS_WRITE, 64
 .equ STDOUT, 1
@@ -91,7 +93,7 @@ convertir_entero:
 
 imprimir_lista_u32:
 
-    stp x19, x20, [sp, #-32]
+    stp x19, x20, [sp, #-32]!
     str x30, [sp, #16]
 
     mov x19, x0
@@ -124,27 +126,125 @@ fin_lista:
 
     ret
 
-// Leer una linea desde el teclado
+// Leer una linea desde STDIN
 // x0 = direccion del buffer
 // x1 = capacidad del buffer
-// Retonrar longitud o -1 si ocurre un error
+// Retorno:
+// x0 >= 0 = longitud de la linea
+// x0 = -1 = entrada invalida o demasiado larga 
+// x0 = -2 = fin de entrada (EOF)
+// x0 = -3 = error de lectura
 
 leer_linea:
 
+    // Validar capacidad
+    cbz x1, linea_capacidad_invalida
+
+    // Reservar espacio temporal
     sub sp, sp, #16
 
-    // Guardar direccion y capacidad
+    // Guardar argumentos
     mov x9, x0
-    cmp x1, #1
-    b.lo leer_linea_error
-
     sub x10, x1, #1
 
-    // Longitud del texto
+    // Contador de caracteres
     mov x11, #0
 
-    // Indicador de entrada invalida
+    // Vandera de entrada invalida
     mov x12, #0
+
+linea_leer_byte:
+
+    // Leer un byte 
+    mov x0, #STDIN
+    mov x1, sp
+    mov x2, #1
+    mov x8, #SYS_READ
+    svc #0
+
+    // Reintentar si la lectura fue interrumpida
+    cmn x0, #4
+    b.eq linea_leer_byte
+
+    // Verificar error
+    cmp x0, #0
+    b.lt linea_error_lectura
+
+    // Verificar fin de entrada
+    cbz x0, linea_eof 
+
+    // Obtener caracter
+    ldrb w13, [sp]
+
+    // Verificar salto de linea
+    cmp w13, #10
+    b.eq linea_finalizar
+
+    // Descartar byte si la entrada ya es invalida
+    cbnz x12, linea_leer_byte
+
+    // Rechazar caracter nulo
+    cbz w13, linea_marcar_invalida
+
+    // Verificar espacio disponible
+    cmp x11, x10
+    b.hs linea_marcar_invalida
+
+    // Guardar caracter
+    strb w13, [x9, x11]
+
+    // Incrementar longitud
+    add x11, x11, #1
+
+    b linea_leer_byte
+
+linea_marcar_invalida:
+
+    mov x12, #1
+
+    // Continuar leyendo para limpiar la entrada
+    b linea_leer_byte
+
+linea_eof: 
+    
+    cbnz x12, linea_finalizar
+    cbnz x11, linea_finalizar
+
+    // No existen mas caracteres
+    mov x0, #-2
+    b linea_retornar
+
+linea_finalizar:
+
+    // Agregar terminador nulo
+    strb wzr, [x9, x11]
+
+    // Verificar bandera
+    cbnz x12, linea_invalida 
+
+    // Retornar longitud
+    mov x0, x11
+    b linea_retornar
+
+linea_invalida: 
+    
+    mov x0, #-1
+    b linea_retornar
+
+linea_error_lectura:
+
+    mov x0, #-3
+
+linea_retornar:
+
+    // Liberar espacio temporal
+    add sp, sp, #16
+    ret
+
+linea_capacidad_invalida:
+
+    mov x0, #-1
+    ret
 
 leer_linea_ciclo:
 
@@ -212,4 +312,104 @@ leer_linea_error:
     mov x0, #-1
 
     add sp, sp, #16
+    ret
+
+// Imprmir un byte en binario 
+// w0 = valor a convertir 
+
+imprimir_binario8:
+
+    // Reservar memoria temporal
+    sub sp, sp, #32
+
+    // Preservar direccion de retorno
+    str x30, [sp, #16]
+
+    // Guardar valor original
+    mov w9, w0
+
+    // Posicion dentro del buffer
+    mov x10, #0
+
+    // Comenzar desde el bit 7
+    mov w11, #7
+
+binario8_convertir:
+
+    // Desplazar el bit
+    lsrv w12, w9, w11
+
+    // Obtener solamente un bit
+    and w12, w12, #1
+
+    // Convertir bit a ASCII
+    add w12, w12, #48
+
+    // Guardar caracter
+    strb w12, [sp, x10]
+
+    // Avanzar posicion
+    add x10, x10, #1
+
+    // Pasar al siguiente bit
+    subs w11, w11, #1
+    b.pl binario8_convertir
+
+    // Imprimir los 8 caracteres
+    mov x0, sp
+    mov x1, #8
+    bl imprimir_texto
+
+    // Recuperar direccion de retorno
+    ldr x30, [sp, #16]
+
+    // Liberar memoria temporal
+    add sp, sp, #32
+
+    ret
+
+// VAlidar extension .bmp
+// x0 = direccion de la ruta
+// x1 = longitud de la ruta
+// Retono:
+// x0 = 0 extension valida
+// x1 = -1 extension invalida
+
+validar_extension_bmp:
+
+    // Verificar longitud minima
+    cmp x1, #5
+    b.lo extension_invalida
+
+    // Obtener direccion de los ultimos 4 caracteres
+    sub x2, x1, #4
+    add x2, x0, x2
+
+    // Verificar punto
+    ldrb w3, [x2]
+    cmp w3, #46                     // 0x2E
+    b.ne extension_invalida
+
+    // Verificar letra b 
+    ldrb w3, [x2, #1]
+    cmp w3, #98                     // 0x62
+    b.ne extension_invalida
+
+    // Verificar letra m 
+    ldrb w3, [x2, #2]
+    cmp w3, #109                  // 0x6D
+    b.ne extension_invalida
+
+    // Validar letra p 
+    ldrb w3, [x2, #3]
+    cmp w3, #112                  // 0x70
+    b.ne extension_invalida
+
+    // Retornar exito 
+    mov x0, #0
+    ret
+
+extension_invalida:
+
+    mov x0, #-1
     ret

@@ -4,6 +4,17 @@
 .equ MAX_MENSAJE, 100
 .equ MASCARA_LIMPIAR, 0xFE
 
+.section .bss
+
+    // 8 bytes para almacenar los valores orignales de los canales
+    // 8 bytes para almacenar los valores modificados
+    traza_segundo_lsb: .skip 16
+
+.section .rodata
+
+    separador_lsb: .ascii " -> "
+    salto_lsb: .ascii "\n"
+
 .section .text
 
 // Ocultar mensaje mediante LSB
@@ -86,20 +97,48 @@ preparar_bits:
 
 ocultar_bit:
 
-    // Leer byte de color
+    // Leer byte original
     ldrb w14, [x7, x9]
 
-    // Obtener bit del mensaje
+    // Conservar valor original
+    mov w13, w14
+
+    // Obtener bit del caracter
     and w15, w11, #1
 
-    // Limpiar ultimo bit del color
+    // Limpiar LSB del byte original
     and w14, w14, #MASCARA_LIMPIAR
 
     // Insertar bit del mensaje
     orr w14, w14, w15
 
-    // Guardar color modificado
-    strb w14, [x7, x9]
+    // Verificar si estamos en el segundo caracter
+    cmp x10, #1
+    b.ne ocultar_escribir_bit
+
+    // Evitar registrar el terminador nulo
+    cmp x10, x5
+    b.hs ocultar_escribir_bit
+
+    // Calcular posicion dentro de la traza
+    mov x16, #8
+    sub x16, x16, x12
+
+    // Multiplicar posicion por 2
+    lsl x16, x16, #1
+
+    // Obtener direccion de la traza
+    ldr x17, =traza_segundo_lsb
+    add x17, x17, x16
+
+    // Guardar valor original y modificado
+    strb w13, [x17]
+    strb w14, [x17, #1]
+
+    ocultar_escribir_bit:
+
+        // Modificar byte de la imagen
+        strb w14, [x7, x9]
 
     // Preparar siguiente bit
     lsr w11, w11, #1
@@ -129,6 +168,53 @@ continuar_ocultamiento:
     b ocultar_caracter
 
 mensaje_ocultado:
+
+    // Verificar que exista una segunda letra
+    cmp x5, #2
+    b.lo retornar_ocultamiento
+
+    // Preservar registros y direccion de retorno
+    stp x19, x20, [sp, #-32]!
+    str x30, [sp, #16]
+
+    // Obtener direccion de la traza
+    ldr x19, =traza_segundo_lsb
+
+    // Cantidad de pares a imprimir
+    mov x20, #8
+
+imprimir_traza_lsb:
+
+    // Imprimir byte original
+    ldrb w0, [x19]
+    bl imprimir_binario8
+
+    // Imprmir separador
+    ldr x0, =separador_lsb
+    mov x1, #4
+    bl imprimir_texto
+
+    // Imprimir byte modificado
+    ldrb w0, [x19, #1]
+    bl imprimir_binario8
+
+    // Imprmir salto de linea
+    ldr x0, =salto_lsb
+    mov x1, #1
+    bl imprimir_texto
+
+    // Avanzar al siguiente para
+    add x19, x19, #2
+
+    // Repetir hasta imprimir los 8 pares
+    subs x20, x20, #1
+    b.ne imprimir_traza_lsb
+
+    // Recuperar registros
+    ldr x30, [sp, #16]
+    ldp x19, x20, [sp], #32
+
+retornar_ocultamiento:
 
     mov x0, #0
     ret

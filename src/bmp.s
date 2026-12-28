@@ -10,6 +10,8 @@
 .global bmp_obtener_info
 .global bmp_sumar_pixeles
 .global bmp_guardar_imagen
+.global bmp_respaldar_imagen
+.global bmp_restaurar_imagen
 
 // Constantes de llamadas al sistema
 // Abrir un archivo
@@ -68,7 +70,8 @@
 
     .balign 16
     buffer_imagen: .skip MAX_IMAGEN     // Capacidad de 16MiB, almacenar y procesar la imagen completa
-    
+    buffer_original: .skip MAX_IMAGEN
+
     .balign 8
     info_bmp: .skip 24                  // Almacenara tres valores, cada uno de 8 bytes
 
@@ -557,4 +560,59 @@ guardar_error_eliminar:
 guardar_error:
 
     mov x0, #-1
+    ret
+
+// Respaldar imagen original
+// x0 = cantidad de bytes de la imagen
+
+bmp_respaldar_imagen:
+
+    // Origen
+    ldr x1, =buffer_imagen
+
+    // Destino
+    ldr x2, =buffer_original
+
+    b bmp_copiar_buffer
+
+// Restaurar imagen original
+// x0 = cantidad de bytes de la imagen
+
+bmp_restaurar_imagen:
+
+    // Origen
+    ldr x1, =buffer_original
+
+    // Destino
+    ldr x2, =buffer_imagen
+
+    b bmp_copiar_buffer
+
+// Copiar contenido entre buffers 
+// x0 = cantidad de bytes
+// x1 = direccion de origen 
+// x2 = direccion de destino
+
+bmp_copiar_buffer:
+
+    cbz x0, bmp_copia_finalizada
+
+bmp_copiar_byte:
+
+    // Leer byte del origen
+    ldrb w3, [x1]
+
+    // Escribir byte en destino
+    strb w3, [x2]
+
+    // Avanzar las direcciones
+    add x1, x1, #1
+    add x2, x2, #1
+
+    // Reducir contador
+    subs x0, x0, #1
+    b.ne bmp_copiar_byte
+
+bmp_copia_finalizada:
+
     ret
