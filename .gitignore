@@ -5,5 +5,15 @@ build/
 # Imagenes generadas
 resultados/*
 
+# Permitir las imágenes utilizadas en la documentación
+!resultados/sepia_padding.bmp
+!resultados/grises_padding.bmp
+!resultados/negativo_padding.bmp
+!resultados/padding_oculto.bmp
+!resultados/sepia_altura_negativa.bmp
+
+# Archivos de metadatos de Windows
+*:Zone.Identifier
+
 # Configuracion de VS Code
 .vscode/

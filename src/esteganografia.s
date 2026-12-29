@@ -21,7 +21,7 @@
     mensaje_binario_letra: .ascii "Binario de la segunda letra: "
     len_binario_letra = . - mensaje_binario_letra
 
-    orden_canales_lsb: .ascii "R B G R B G R B "
+    //orden_canales_lsb: .ascii "R B G R B G R B "
 
 
 .section .text
