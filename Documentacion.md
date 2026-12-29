@@ -92,7 +92,7 @@ flowchart TD
 8. Regresa al menú y restaura el búfer original para que cada operación se aplique de forma independiente.
 9. Finaliza cuando se selecciona la opción de salir.
 
-![Diagrama_general](Diagrama_General.png)
+![Diagrama_general](img/Diagrama_General.png)
 
 ### Formato del menú
 
@@ -386,17 +386,17 @@ B G R = 1E 32 64 = 30, 50, 100
 
 Imagen original 
 
-![original](evidencia_original.png)
+![original](img/evidencia_original.png)
 
 Imagen con filtro sepia
 
 Primer pixel:
 B G R = 3A 4A 53 = 58, 74, 83
 
-![sepia](evidencia_sepia.png)
+![sepia](img/evidencia_sepia.png)
 
 Resultado obtenido al ejecutar el programa:
-![sepia_terminal](sepia_terminal.png)
+![sepia_terminal](img/sepia_terminal.png)
 
 - IMAGEN APLICANDO FILTRO ESCALA DE GRISES
 
@@ -412,17 +412,17 @@ B G R = 1E 32 64 = 30, 50, 100
 
 Imagen original 
 
-![original](evidencia_original.png)
+![original](img/evidencia_original.png)
 
 Imagen con filtro escala de grises
 
 Primer pixel:
 B G R = 3F 3F 3F = 63, 63, 63
 
-![grises](evidencia_grises.png)
+![grises](img/evidencia_grises.png)
 
 Resultado obtenido al ejecutar el programa:
-![grises_terminal](grises_terminal.png)
+![grises_terminal](img/grises_terminal.png)
 
 - IMAGEN APLICANDO FILTRO NEGATIVO
 
@@ -438,28 +438,28 @@ B G R = 1E 32 64 = 30, 50, 100
 
 Imagen original 
 
-![original](evidencia_original.png)
+![original](img/evidencia_original.png)
 
 Imagen con filtro negativo
 
 Primer pixel:
 B G R = E1 CD 9B = 255, 205, 155
 
-![grises](evidencia_negativo.png)
+![grises](img/evidencia_negativo.png)
 
 Resultado obtenido al ejecutar el programa:
-![grises_terminal](negativo_terminal.png)
+![grises_terminal](img/negativo_terminal.png)
 
 - IMAGEN APLICANDO ESTEGANOGRAFIA LSB
 
 Imagen original 
 
-![original](evidencia_original.png)
+![original](img/evidencia_original.png)
 
 Imagen con el mensaje oculto "Hola mundo"
 
 
-![oculto](evidencia_oculto.png)
+![oculto](img/evidencia_oculto.png)
 
 Mediante la comparación hexadecimal de la imagen original y la imagen que contiene el mensaje oculto, se comprobó que las modificaciones de los ocho bytes correspondientes a la segunda letra se limitaron al bit menos significativo de cada canal de color.
 
@@ -473,7 +473,7 @@ Mediante Hex Editor, se verificó que los cuatro bytes correspondientes al campo
 
 El programa utiliza el valor absoluto de la altura para recorrer la matriz de píxeles, mientras conserva el signo original en la cabecera del archivo.
 
-![altura_negativa](altura_negativa.png)
+![altura_negativa](img/altura_negativa.png)
 
 #### Resultados obtenidos — Filtro sepia con altura negativa
 
@@ -481,7 +481,7 @@ Después de aplicar el filtro sepia, se comprobó mediante la inspección hexade
 
 Los nuevos valores de los canales BGR del primer píxel fueron `0x85`, `0xAA` y `0xBF`, respectivamente, coincidiendo con los resultados esperados. Asimismo, se verificó la conservación de los bytes de padding y de la cabecera del archivo BMP.
 
-![sepia_altura_negativa](sepia_altura_negativa.png)
+![sepia_altura_negativa](img/sepia_altura_negativa.png)
 
 ## 10.3 Comparación de aritmética entera y punto flotante
 
@@ -542,7 +542,7 @@ Gris = 64672 >> 10
 
 **Resultado final: 63**
 
-![grises_terminal](grises_terminal.png)
+![grises_terminal](img/grises_terminal.png)
 
 #### Filtro sepia
 
@@ -606,7 +606,7 @@ Canal azul:
 - B' = 58
 
 **Resultado final RGB: (83, 74, 58)**
-![sepia_terminal](sepia_terminal.png)
+![sepia_terminal](img/sepia_terminal.png)
 
 #### Comparación de resultados
 
