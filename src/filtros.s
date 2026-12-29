@@ -313,9 +313,6 @@ filtro_negativo:
     // Direccion de los calculos
     ldr x8, =traza_negativo
 
-    // Validar maximo de un canal
-    mov w12, #MAX_COLOR
-
 negativo_fila:
 
     // Cantidad de pixeles por fila
@@ -332,10 +329,10 @@ negativo_pixel:
     ldrb w11, [x7, #2]  // R 
 
     // Calcular colores negativos
-    // El registro w12 contiene el valor máximo 255
-    sub w13, w12, w9    // Nuevo azul
-    sub w14, w12, w10   // Nuevo verde
-    sub w15, w12, w11   // Nuevo rojo
+    // Invertir los bits de cada canal mediante EOR
+    eor w13, w9, #0xFF    // Nuevo azul
+    eor w14, w10, #0xFF   // Nuevo verde
+    eor w15, w11, #0xFF   // Nuevo rojo
 
     // Guardar calculos del primer pixel
     cbz x8, guardar_negativo
